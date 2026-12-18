@@ -1,0 +1,11 @@
+{
+  "name": "thomson-plumbing-site",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Thomson Plumbing website (Moncton, NB)",
+  "scripts": {
+    "render": "node render.mjs",
+    "build": "node build.mjs"
+  },
+  "license": "MIT"
+}

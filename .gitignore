@@ -1,0 +1,11 @@
+work/*
+!work/thomson/
+work/thomson/*
+!work/thomson/img/
+dist/
+stock/
+.env
+.env.local
+.vercel
+node_modules/
+.DS_Store
