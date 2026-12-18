@@ -179,7 +179,7 @@
 
   /* ---------------- hero photo stage: cards follow the mouse in depth and drift apart on scroll ---------------- */
   const stage = $('#heroStage');
-  if (stage && !reduce) {
+  if (stage && !reduce && matchMedia('(hover: hover) and (pointer: fine)').matches) {
     const pls = $$('.pl', stage).map(e => ({ e, d: +e.dataset.depth || 20 }));
     let mx = 0, my = 0, cx = 0, cy = 0, vis = true;
     if (matchMedia('(hover:hover)').matches) addEventListener('mousemove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; }, { passive: true });
@@ -194,26 +194,40 @@
     })();
   }
 
-  /* ---------------- trust ticker: endless, and it surges (and reverses) with the scroll ---------------- */
+  /* ---------------- trust ticker: endless loop on the compositor (Web Animations), so scrolling can't stutter it.
+     On desktop it surges with the scroll by nudging playbackRate; on touch it just glides. ---------------- */
   const tick = $('#tick'), tt = $('#tickTrack');
-  if (tick && tt && !reduce) {
-    let setW = 1;
-    const m = () => { setW = tt.firstElementChild.getBoundingClientRect().width || 1; };
-    m(); fontsReady.then(m); addEventListener('resize', m);
-    let x = 0, vel = -.055, dir = -1, boost = 0, lastY = W.scrollY, prev = performance.now(), vis = true;
-    new IntersectionObserver(es => es.forEach(e => vis = e.isIntersecting)).observe(tick);
-    addEventListener('scroll', () => { const dy = W.scrollY - lastY; lastY = W.scrollY; if (dy) dir = dy > 0 ? -1 : 1; boost = Math.min(9, boost + Math.abs(dy) * .035); }, { passive: true });
-    (function f(t) {
-      const dt = Math.min(48, t - prev); prev = t;
-      vel += (dir * (.055 + boost * .07) - vel) * .08;
-      boost *= Math.pow(.93, dt / 16.7);
-      if (vis) {
-        x += vel * dt;
-        while (x <= -setW) x += setW; while (x > 0) x -= setW;
-        tt.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)';
-      }
-      requestAnimationFrame(f);
-    })(prev);
+  const touch = matchMedia('(hover: none), (pointer: coarse)').matches;
+  if (tick && tt && !reduce && tt.animate) {
+    const BASE = .055;                       // px per ms
+    let setW = 0, anim = null;
+    const build = () => {
+      const w = tt.firstElementChild.getBoundingClientRect().width;
+      if (!w || Math.abs(w - setW) < 1) return;
+      const D0 = anim ? anim.effect.getTiming().duration : 1, frac = anim ? ((anim.currentTime || 0) % D0) / D0 : 0;
+      setW = w; const D = setW / BASE;
+      const kf = [{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(' + (-setW).toFixed(2) + 'px,0,0)' }];
+      if (!anim) anim = tt.animate(kf, { duration: D, iterations: Infinity, easing: 'linear' });
+      else { anim.effect.setKeyframes(kf); anim.effect.updateTiming({ duration: D }); anim.currentTime = frac * D; }
+    };
+    build(); fontsReady.then(build);
+    let lastW = innerWidth;
+    addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; build(); } });
+    new IntersectionObserver(es => es.forEach(e => { if (anim) e.isIntersecting ? anim.play() : anim.pause(); })).observe(tick);
+    if (!touch) {
+      let boost = 0, rate = 1, lastY = W.scrollY, raf = 0;
+      const loop = () => {
+        boost *= .93; rate += (1 + boost * 1.4 - rate) * .1;
+        if (anim) anim.playbackRate = rate;
+        if (boost > .02 || Math.abs(rate - 1) > .01) raf = requestAnimationFrame(loop);
+        else { if (anim) anim.playbackRate = 1; raf = 0; }
+      };
+      addEventListener('scroll', () => {
+        const dy = W.scrollY - lastY; lastY = W.scrollY;
+        boost = Math.min(9, boost + Math.abs(dy) * .035);
+        if (!raf) raf = requestAnimationFrame(loop);
+      }, { passive: true });
+    }
   }
 
   /* ---------------- objections: mark row as active when it enters ---------------- */
@@ -268,47 +282,86 @@
     $$('.step').forEach(s => s.classList.add('lit'));
   }
 
-  /* ---------------- review carousel: auto-rotating, draggable, infinite, one row ---------------- */
+  /* ---------------- review carousel: auto-rotating (compositor-driven, smooth while scrolling), draggable with
+     inertia, infinite, one row. Drag/glide pause the animation and steer its currentTime directly. ---------------- */
   const car = $('#car'), track = $('#carTrack');
-  if (car && track) {
+  if (car && track && track.animate) {
     const orig = [...track.children];
     orig.forEach(n => { const c = n.cloneNode(true); c.setAttribute('aria-hidden', 'true'); track.appendChild(c); });
-    let period = 1;
-    const measure = () => { period = track.children[orig.length].offsetLeft - orig[0].offsetLeft || 1; };
-    measure(); addEventListener('resize', measure); fontsReady.then(measure);
+    const SPEED = .042;                      // px per ms (about 42px a second)
+    let period = 0, D = 1, anim = null;
+    const kf = () => [{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(' + (-period).toFixed(2) + 'px,0,0)' }];
+    const pos = () => { const t = ((anim.currentTime || 0) % D + D) % D; return t / D * period; };   // px travelled (0..period)
+    const setPos = px => { px = ((px % period) + period) % period; anim.currentTime = px / period * D; };
+    const measure = () => {
+      const p = track.children[orig.length].offsetLeft - orig[0].offsetLeft;
+      if (!p || Math.abs(p - period) < 1) return;
+      const frac = anim ? pos() / period : 0;
+      period = p; D = period / SPEED;
+      if (!anim) { anim = track.animate(kf(), { duration: D, iterations: Infinity, easing: 'linear' }); if (reduce) anim.pause(); }
+      else { anim.effect.setKeyframes(kf()); anim.effect.updateTiming({ duration: D }); anim.currentTime = frac * D; }
+    };
+    measure(); fontsReady.then(measure); addEventListener('load', measure);
+    let lastW = innerWidth;
+    addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; measure(); } });
 
-    const AUTO = reduce ? 0 : -0.042;        // px per ms (about 42px a second)
-    let x = 0, v = 0, cur = AUTO, drag = false, lastX = 0, lastT = 0, hover = false, vis = true, prev = performance.now();
-    const wrapX = () => { while (x <= -period) x += period; while (x > 0) x -= period; };
-    new IntersectionObserver(es => es.forEach(e => vis = e.isIntersecting)).observe(car);
-    (function tick(t) {
-      const dt = Math.min(48, t - prev); prev = t;
-      if (vis && !drag) {
-        cur += ((hover ? 0 : AUTO) - cur) * .05;
-        x += (cur + v) * dt;
-        v *= Math.pow(.94, dt / 16.7); if (Math.abs(v) < .002) v = 0;
-        wrapX(); track.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)';
-      }
-      requestAnimationFrame(tick);
-    })(prev);
+    let drag = false, glideId = 0, hover = false, vis = true, rateId = 0, v = 0, lastX = 0, lastT = 0;
+    // ease playbackRate toward a target (hover slows it to a stop, leaving resumes) — desktop only
+    const rateTo = target => {
+      cancelAnimationFrame(rateId);
+      (function r() {
+        const cur = anim.playbackRate, nx = cur + (target - cur) * .12;
+        anim.playbackRate = Math.abs(target - nx) < .01 ? target : nx;
+        if (anim.playbackRate !== target) rateId = requestAnimationFrame(r);
+      })();
+    };
+    const resume = () => {
+      if (drag || glideId || !vis || reduce) return;
+      anim.playbackRate = hover ? 0 : 1; anim.play();
+    };
+    const glide = () => {
+      let prev = performance.now();
+      (function g(t) {
+        const dt = Math.min(32, t - prev); prev = t;
+        setPos(pos() - v * dt);
+        v *= Math.pow(.94, dt / 16.7);
+        if (Math.abs(v) > .01) glideId = requestAnimationFrame(g);
+        else { glideId = 0; resume(); }
+      })(prev);
+    };
+    new IntersectionObserver(es => es.forEach(e => { vis = e.isIntersecting; if (!anim) return; if (vis) resume(); else if (!drag) anim.pause(); })).observe(car);
 
     car.addEventListener('pointerdown', e => {
       if (e.button !== undefined && e.button !== 0) return;
-      drag = true; v = 0; lastX = e.clientX; lastT = performance.now();
-      car.classList.add('drag'); car.setPointerCapture(e.pointerId);
+      drag = true; v = 0; cancelAnimationFrame(glideId); glideId = 0; cancelAnimationFrame(rateId);
+      anim.pause(); lastX = e.clientX; lastT = performance.now();
+      car.classList.add('drag'); try { car.setPointerCapture(e.pointerId); } catch (_) {}
     });
     car.addEventListener('pointermove', e => {
       if (!drag) return;
       const now = performance.now(), dx = e.clientX - lastX;
-      x += dx; wrapX(); track.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)';
-      const inst = dx / Math.max(1, now - lastT); v = v * .6 + inst * .4;
+      setPos(pos() - dx);
+      v = v * .6 + (dx / Math.max(1, now - lastT)) * .4;
       lastX = e.clientX; lastT = now;
     });
-    const up = e => { if (!drag) return; drag = false; car.classList.remove('drag'); if (performance.now() - lastT > 90) v = 0; v = Math.max(-3, Math.min(3, v)); try { car.releasePointerCapture(e.pointerId); } catch (_) {} };
+    const up = e => {
+      if (!drag) return; drag = false; car.classList.remove('drag');
+      if (performance.now() - lastT > 90) v = 0;
+      v = Math.max(-3, Math.min(3, v));
+      try { car.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (Math.abs(v) > .01) glide(); else resume();
+    };
     car.addEventListener('pointerup', up); car.addEventListener('pointercancel', up); car.addEventListener('lostpointercapture', up);
-    if (matchMedia('(hover:hover)').matches) { car.addEventListener('mouseenter', () => hover = true); car.addEventListener('mouseleave', () => hover = false); }
+    if (!touch) {
+      car.addEventListener('mouseenter', () => { hover = true; if (!drag && !glideId) rateTo(0); });
+      car.addEventListener('mouseleave', () => { hover = false; if (!drag && !glideId) { anim.play(); rateTo(1); } });
+    }
     car.tabIndex = 0;
-    car.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') v = 1.1; if (e.key === 'ArrowRight') v = -1.1; });
+    car.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault(); cancelAnimationFrame(glideId); anim.pause();
+      v = e.key === 'ArrowLeft' ? 1.1 : -1.1; glide();
+    });
   }
 
   /* ---------------- footer: slow floating particles on top of the engine's aurora + dots ---------------- */

@@ -158,7 +158,8 @@ body.ready .hero-foot{transition-delay:.7s}
 .tick{position:relative;z-index:3;margin-top:clamp(26px,4vh,48px);overflow:hidden;color:var(--cream);background:linear-gradient(90deg,oklch(0.5 0.2 26),var(--accent) 40%,oklch(0.6 0.225 31) 75%,oklch(0.54 0.21 27));box-shadow:0 24px 44px -26px color-mix(in oklch,var(--accent) 85%,transparent),inset 0 1px 0 oklch(1 0 0 / .18),inset 0 -1px 0 oklch(0.2 0.05 27 / .25)}
 .tick::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,oklch(1 0 0 / .16) 48%,transparent 62%);transform:translateX(-100%);animation:tickSheen 7s var(--ease) 2.5s infinite}
 @keyframes tickSheen{0%{transform:translateX(-100%)}35%,100%{transform:translateX(100%)}}
-.tick-track{display:flex;width:max-content;will-change:transform}
+.tick{contain:layout paint}
+.tick-track{display:flex;width:max-content;will-change:transform;backface-visibility:hidden}
 .tick-set{display:flex;align-items:center;flex:none}
 .tick-i{font-family:var(--disp);font-weight:620;font-size:clamp(12.5px,1vw,15px);letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;padding:clamp(16px,2.2vh,21px) 0}
 .tk-mark{width:20px;height:20px;flex:none;margin:0 clamp(20px,2.4vw,38px);clip-path:circle(50%);fill:var(--cream)}
@@ -349,11 +350,12 @@ body.ready .hchip-live{transition-delay:1.25s}
 .score-r .stars svg{width:17px;height:17px}
 .score-l{display:flex;align-items:center;gap:8px;color:var(--ink);font-family:var(--disp);font-weight:620;font-size:13px;letter-spacing:.06em}
 .score-l svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
-.car{margin-top:clamp(50px,8vh,80px);cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.car{margin-top:clamp(50px,8vh,80px);cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;contain:layout paint}
+@media (hover:hover) and (pointer:fine){.car{mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}}
 .car.drag{cursor:grabbing}
-.car-track{display:flex;align-items:stretch;gap:18px;width:max-content;will-change:transform;padding:14px 0 40px}
+.car-track{display:flex;align-items:stretch;gap:18px;width:max-content;will-change:transform;backface-visibility:hidden;padding:14px 0 40px}
 .rv-p{width:clamp(290px,27vw,380px);flex:none;min-height:230px;box-shadow:var(--sh-sm),0 24px 44px -30px oklch(0.3 0.05 35 / .3)}
-.rv-p:hover{transform:translateY(-6px)}
+@media (hover:hover){.rv-p:hover{transform:translateY(-6px)}}
 .car-hint{margin-top:6px;font-size:13px;color:var(--muted);letter-spacing:.04em}
 
 /* ================= CONTACT + MAP ================= */
